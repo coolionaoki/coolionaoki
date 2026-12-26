@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>いきたいマップ</title>
+  <meta name="description" content="行きたい場所を貯めておく、自分だけの地図">
+  <meta name="theme-color" content="#0f5c4d">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="bar">
+    <h1>いきたいマップ</h1>
+    <form id="add-form" class="add" autocomplete="off">
+      <input id="add-input" type="text" enterkeyhint="done"
+             aria-label="場所の名前、またはGoogleマップのリンク"
+             placeholder="場所の名前かマップのリンク"
+             role="combobox" aria-expanded="false" aria-controls="suggestions" aria-autocomplete="list">
+      <button class="primary">追加</button>
+      <ul id="suggestions" role="listbox" aria-label="場所の候補" hidden></ul>
+    </form>
+    <button id="open-settings" class="quiet" type="button">設定</button>
+  </header>
+
+  <main>
+    <section class="map-pane" aria-label="地図">
+      <div id="map" hidden></div>
+      <iframe id="embed" title="Googleマップ" referrerpolicy="no-referrer-when-downgrade"></iframe>
+      <p id="map-notice" role="status" hidden></p>
+    </section>
+
+    <section class="list-pane" aria-label="保存した場所">
+      <div class="filters">
+        <div class="tabs" role="group" aria-label="状態でしぼりこみ">
+          <button type="button" data-status="want" aria-pressed="true">行きたい <span id="count-want">0</span></button>
+          <button type="button" data-status="visited" aria-pressed="false">行った <span id="count-visited">0</span></button>
+        </div>
+        <select id="filter-category" aria-label="カテゴリでしぼりこみ"></select>
+        <input id="filter-text" type="search" placeholder="一覧を検索" aria-label="保存した中から検索">
+      </div>
+      <ul id="list"></ul>
+      <p id="empty" hidden></p>
+    </section>
+  </main>
+
+  <dialog id="place-dialog" aria-labelledby="place-title">
+    <form id="place-form" method="dialog">
+      <h2 id="place-title">場所を追加</h2>
+      <label>名前<input name="name" required maxlength="200"></label>
+      <label>住所・エリア<input name="address" maxlength="300" placeholder="例: 京都市東山区"></label>
+      <label>カテゴリ<select name="category"></select></label>
+      <label>メモ<textarea name="memo" rows="3" maxlength="2000" placeholder="誰に聞いた、何を食べたい、など"></textarea></label>
+      <div class="actions">
+        <button type="button" id="delete-place" class="danger">削除</button>
+        <button type="button" data-close>キャンセル</button>
+        <button class="primary" value="save">保存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <form id="settings-form" method="dialog">
+      <h2 id="settings-title">設定</h2>
+      <label>Google Maps APIキー<input name="key" type="password" autocomplete="off" spellcheck="false"></label>
+      <p class="hint">入れると、候補つきの場所検索と、保存した場所のピン表示が使えます。キーはこの端末のブラウザだけに保存されます。取得方法はREADMEにあります。</p>
+      <h3>バックアップ</h3>
+      <p class="hint">場所のデータもこの端末だけに保存されています。ときどき書き出しておくと安心です。</p>
+      <div class="actions start">
+        <button type="button" id="export">書き出す</button>
+        <button type="button" id="import">読み込む</button>
+        <input id="import-file" type="file" accept="application/json,.json" hidden>
+      </div>
+      <div class="actions">
+        <button type="button" data-close>閉じる</button>
+        <button class="primary" value="save">キーを保存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" role="status" hidden><span></span><button type="button" hidden>元に戻す</button></div>
+
+  <script src="places.js"></script>
+  <script src="map.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
