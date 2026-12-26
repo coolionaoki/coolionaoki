@@ -64,6 +64,29 @@ function hasCoords(place) {
   return typeof place.lat === 'number' && typeof place.lng === 'number';
 }
 
+// 2地点の直線距離(メートル)。地球を球とみなす haversine の式。
+function distance(a, b) {
+  const rad = (degree) => (degree * Math.PI) / 180;
+  const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2
+    + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+function formatDistance(meters) {
+  if (meters < 995) return `${Math.round(meters / 10) * 10}m`;
+  const km = meters / 1000;
+  return `${km < 9.95 ? km.toFixed(1) : Math.round(km).toLocaleString('ja-JP')}km`;
+}
+
+// 近い順。位置が分からない場所は最後に、元の順番のまま並べる。
+function sortByDistance(places, from) {
+  const far = (place) => (hasCoords(place) ? distance(from, place) : Infinity);
+  return [...places].sort((a, b) => {
+    const [x, y] = [far(a), far(b)];
+    return x === y ? 0 : x - y;
+  });
+}
+
 function searchText(place) {
   return [place.name, place.address].filter(Boolean).join(' ');
 }
@@ -132,5 +155,5 @@ function mergePlaces(current, incoming) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { isMapsUrl, parseInput, mapsLink, directionsLink, embedLink, cleanPlace, mergePlaces };
+  module.exports = { isMapsUrl, parseInput, mapsLink, directionsLink, embedLink, cleanPlace, mergePlaces, distance, formatDistance, sortByDistance };
 }

@@ -6,6 +6,7 @@ const $ = (id) => document.getElementById(id);
 let places = loadPlaces();
 let status = 'want';
 let selectedId = null;
+let here = null; // 現在地。近い順のときだけ使い、保存はしない
 let draft = null; // 追加・編集中の場所
 
 // ---- 一覧 ----
@@ -13,11 +14,12 @@ let draft = null; // 追加・編集中の場所
 function visiblePlaces() {
   const category = $('filter-category').value;
   const text = $('filter-text').value.trim().toLowerCase();
-  return places
+  const shown = places
     .filter((place) => place.visited === (status === 'visited'))
     .filter((place) => !category || place.category === category)
     .filter((place) => !text || `${place.name} ${place.address} ${place.memo}`.toLowerCase().includes(text))
     .sort((a, b) => b.createdAt - a.createdAt);
+  return here ? sortByDistance(shown, here) : shown;
 }
 
 function make(tag, className, text) {
@@ -47,6 +49,10 @@ function makeItem(place) {
   icon.setAttribute('aria-hidden', 'true');
   const body = make('span', 'place-body');
   body.append(make('strong', '', place.name));
+  if (here) {
+    const label = hasCoords(place) ? `直線で${formatDistance(distance(here, place))}` : '位置不明';
+    body.append(make('span', 'distance', label));
+  }
   if (place.address) body.append(make('span', 'address', place.address));
   if (place.memo) body.append(make('span', 'memo', place.memo));
   main.append(icon, body);
@@ -130,6 +136,63 @@ function setVisited(id, visited) {
   toast(visited ? `「${place.name}」を行った場所に移しました` : `「${place.name}」を行きたい場所に戻しました`,
     () => update(id, { visited: !visited }));
 }
+
+// ---- 近い順 ----
+
+const triedToLocate = new Set();
+
+function getPosition() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error('unsupported'));
+    navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 15000, maximumAge: 60000 });
+  });
+}
+
+async function sortNear() {
+  toast('現在地を調べています…');
+  try {
+    const { coords } = await getPosition();
+    if ($('sort').value !== 'near') return; // 待っている間に並び順が戻された
+    here = { lat: coords.latitude, lng: coords.longitude };
+  } catch (error) {
+    if ($('sort').value !== 'near') return;
+    $('sort').value = 'new';
+    toast(error.code === 1
+      ? '現在地の利用が許可されていません。ブラウザの設定で、このサイトの位置情報を許可してください。'
+      : '現在地を取得できませんでした。少し待ってからもう一度お試しください。');
+    return;
+  }
+  render();
+  $('list').parentElement.scrollTop = 0;
+  await locateMissing();
+  const unknown = visiblePlaces().filter((place) => !hasCoords(place)).length;
+  if (here) toast(unknown ? `近い順に並べました。位置が分からない${unknown}件は最後にあります。` : '近い順に並べました');
+}
+
+// 位置が分からない場所をGoogleで調べる(APIキーがあるとき)。同じ場所は一度だけ。
+async function locateMissing() {
+  if (!PlaceMap.ready) return;
+  for (const place of places.filter((item) => !hasCoords(item))) {
+    const query = searchText(place);
+    if (!here || triedToLocate.has(query)) continue;
+    triedToLocate.add(query);
+    try {
+      const found = await PlaceMap.locate(place);
+      const current = places.find((item) => item.id === place.id);
+      if (found && current && searchText(current) === query) {
+        update(place.id, { ...found, address: current.address || found.address });
+      }
+    } catch {
+      return; // 通信やキーの問題なら、残りも失敗するのでやめる
+    }
+  }
+}
+
+$('sort').onchange = () => {
+  if ($('sort').value === 'near') return sortNear();
+  here = null;
+  render();
+};
 
 // ---- 追加・編集 ----
 

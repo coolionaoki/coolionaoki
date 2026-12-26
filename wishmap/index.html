@@ -39,6 +39,10 @@
           <button type="button" data-status="visited" aria-pressed="false">行った <span id="count-visited">0</span></button>
         </div>
         <select id="filter-category" aria-label="カテゴリでしぼりこみ"></select>
+        <select id="sort" aria-label="並び順">
+          <option value="new">新しい順</option>
+          <option value="near">現在地から近い順</option>
+        </select>
         <input id="filter-text" type="search" placeholder="一覧を検索" aria-label="保存した中から検索">
       </div>
       <ul id="list"></ul>

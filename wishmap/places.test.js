@@ -1,7 +1,7 @@
 // 実行: node --test wishmap/
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { isMapsUrl, parseInput, mapsLink, directionsLink, cleanPlace, mergePlaces } = require('./places.js');
+const { isMapsUrl, parseInput, mapsLink, directionsLink, cleanPlace, mergePlaces, distance, formatDistance, sortByDistance } = require('./places.js');
 
 test('名前だけの入力', () => {
   assert.deepEqual(parseInput('清水寺'), { name: '清水寺', address: '', url: '' });
@@ -44,4 +44,19 @@ test('読み込みデータの掃除と合体', () => {
   const place = cleanPlace({ id: '1', name: 'x', category: 'constructor', url: 'javascript:alert(1)', lat: 999, lng: 0 });
   assert.deepEqual([place.category, place.url, 'lat' in place], ['other', '', false]);
   assert.equal(mergePlaces([place], [{ ...place, name: 'y' }, { id: '2' }]).length, 2);
+});
+
+test('距離の計算と表示', () => {
+  const tokyo = { lat: 35.681236, lng: 139.767125 };
+  const osaka = { lat: 34.702485, lng: 135.495951 };
+  assert.ok(Math.abs(distance(tokyo, osaka) - 403000) < 3000);
+  assert.equal(distance(tokyo, tokyo), 0);
+  assert.deepEqual([0, 123, 994, 996, 9940, 9960, 1234567].map(formatDistance), ['0m', '120m', '990m', '1.0km', '9.9km', '10km', '1,235km']);
+});
+
+test('近い順。位置不明は最後で、元の順番を保つ', () => {
+  const list = [{ id: 'x' }, { id: 'far', lat: 34, lng: 135 }, { id: 'y' }, { id: 'near', lat: 35, lng: 139 }];
+  const sorted = sortByDistance(list, { lat: 35, lng: 139.1 });
+  assert.deepEqual(sorted.map((place) => place.id), ['near', 'far', 'x', 'y']);
+  assert.equal(list[0].id, 'x');
 });
