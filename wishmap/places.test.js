@@ -1,7 +1,7 @@
 // 実行: node --test wishmap/
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { isMapsUrl, parseInput, mapsLink, directionsLink, cleanPlace, mergePlaces, distance, formatDistance, sortByDistance } = require('./places.js');
+const { isMapsUrl, parseInput, mapsLink, directionsLink, cleanPlace, mergePlaces, distance, formatDistance, sortByDistance, stampChanges, cleanRecord, mergeRecords } = require('./places.js');
 
 test('名前だけの入力', () => {
   assert.deepEqual(parseInput('清水寺'), { name: '清水寺', address: '', url: '' });
@@ -59,4 +59,39 @@ test('近い順。位置不明は最後で、元の順番を保つ', () => {
   const sorted = sortByDistance(list, { lat: 35, lng: 139.1 });
   assert.deepEqual(sorted.map((place) => place.id), ['near', 'far', 'x', 'y']);
   assert.equal(list[0].id, 'x');
+});
+
+test('変更・追加・削除に時刻がつく', () => {
+  const [a, b] = [{ id: 'a', updatedAt: 5 }, { id: 'b', updatedAt: 500 }];
+  const edited = stampChanges([a, b], [a, { ...b, name: 'x' }, { id: 'c' }], { c: 900 }, 100);
+  assert.deepEqual(edited.places.map((place) => place.updatedAt), [5, 501, 901]);
+  assert.deepEqual(edited.deleted, {});
+  assert.deepEqual(stampChanges([a, b], [a], {}, 100), { places: [a], deleted: { b: 501 } });
+});
+
+test('突き合わせ: 新しい方が残り、端末が新しいものだけ送る', () => {
+  const remote = new Map([
+    ['old', { id: 'old', updatedAt: 1 }], ['new', { id: 'new', updatedAt: 9, name: 'cloud' }],
+    ['gone', { id: 'gone', deleted: true, updatedAt: 9 }], ['added', { id: 'added', updatedAt: 1 }],
+    ['mine', { id: 'mine', updatedAt: 1 }],
+  ]);
+  const local = ['old', 'new', 'gone', 'only'].map((id) => ({ id, updatedAt: 5 }));
+  const { places, deleted, upload } = mergeRecords(local, { mine: 5, never: 5 }, remote);
+  assert.deepEqual(places.map((place) => place.id).sort(), ['added', 'new', 'old', 'only']);
+  assert.equal(places.find((place) => place.id === 'new').name, 'cloud');
+  assert.deepEqual(deleted, { mine: 5, never: 5, gone: 9 });
+  assert.deepEqual(upload.map((record) => record.id).sort(), ['mine', 'old', 'only']);
+});
+
+test('クラウドの記録の掃除', () => {
+  assert.deepEqual(cleanRecord({ id: 'a', deleted: true, updatedAt: 3, x: 1 }), { id: 'a', deleted: true, updatedAt: 3 });
+  assert.equal(cleanRecord({ id: 'a/b', name: 'x' }), null);
+  assert.equal(cleanRecord({ id: 'a' }), null);
+});
+
+test('idがない・使えない場所には新しいidをつける', () => {
+  for (const id of [undefined, null, '', 'a/b', '__x__', 5]) {
+    assert.match(cleanPlace({ id, name: 'x' }).id, /^[0-9a-f-]{36}$/);
+  }
+  assert.equal(cleanPlace({ id: 'k1', name: 'x' }).id, 'k1');
 });

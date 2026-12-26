@@ -70,8 +70,17 @@
       <h2 id="settings-title">設定</h2>
       <label>Google Maps APIキー<input name="key" type="password" autocomplete="off" spellcheck="false"></label>
       <p class="hint">入れると、候補つきの場所検索と、保存した場所のピン表示が使えます。キーはこの端末のブラウザだけに保存されます。取得方法はREADMEにあります。</p>
+      <div id="sync" hidden>
+        <h3>スマホとPCの同期</h3>
+        <p class="hint">同じGoogleアカウントでログインした端末の間で、場所のデータを同期します。ログアウトしても、この端末のデータは残ります。</p>
+        <p id="sync-status" role="status">準備しています…</p>
+        <div class="actions start">
+          <button type="button" id="sign-in" hidden>Googleでログイン</button>
+          <button type="button" id="sign-out" hidden>ログアウト</button>
+        </div>
+      </div>
       <h3>バックアップ</h3>
-      <p class="hint">場所のデータもこの端末だけに保存されています。ときどき書き出しておくと安心です。</p>
+      <p class="hint">同期していないとき、場所のデータはこの端末だけに保存されています。ときどき書き出しておくと安心です。</p>
       <div class="actions start">
         <button type="button" id="export">書き出す</button>
         <button type="button" id="import">読み込む</button>
@@ -88,6 +97,8 @@
 
   <script src="places.js"></script>
   <script src="map.js"></script>
+  <script src="firebase-config.js"></script>
+  <script src="sync.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

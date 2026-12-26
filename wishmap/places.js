@@ -12,6 +12,7 @@ const CATEGORIES = {
 };
 
 const STORAGE_KEY = 'wishmap.places';
+const DELETED_KEY = 'wishmap.deleted'; // 削除した場所の id → 削除した時刻
 
 function isMapsUrl(value) {
   let url;
@@ -111,6 +112,10 @@ function embedLink(place) {
   return `https://www.google.com/maps?${params}`;
 }
 
+function isId(value) {
+  return typeof value === 'string' && /^[A-Za-z0-9][\w-]{0,63}$/.test(value);
+}
+
 // 読み込んだファイルの中身は信用せず、知っている項目だけを正しい型で受け取る。
 function cleanPlace(raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -118,7 +123,8 @@ function cleanPlace(raw) {
   const name = text(raw.name);
   if (!name) return null;
   return {
-    id: text(raw.id) || crypto.randomUUID(),
+    // 同期先(Firestore)の文書名にもなるので、使える文字だけにする
+    id: isId(raw.id) ? raw.id : crypto.randomUUID(),
     name,
     address: text(raw.address),
     category: Object.hasOwn(CATEGORIES, raw.category) ? raw.category : 'other',
@@ -129,6 +135,7 @@ function cleanPlace(raw) {
     ...toCoords(raw.lat, raw.lng),
     locatedAt: Number(raw.locatedAt) || 0,
     createdAt: Number(raw.createdAt) || Date.now(),
+    updatedAt: Number(raw.updatedAt) || 0,
   };
 }
 
@@ -143,8 +150,64 @@ function loadPlaces() {
   }
 }
 
-function savePlaces(places) {
+function loadDeleted() {
+  try {
+    const data = JSON.parse(localStorage.getItem(DELETED_KEY) || '{}');
+    return Object.fromEntries(Object.entries(data).filter(([id, time]) => isId(id) && time > 0));
+  } catch {
+    return {};
+  }
+}
+
+function savePlaces(places, deleted) {
+  localStorage.setItem(DELETED_KEY, JSON.stringify(deleted));
   localStorage.setItem(STORAGE_KEY, JSON.stringify(places));
+}
+
+// 変更前と比べて、変わった場所に更新時刻をつけ、消えた場所を削除の記録に加える。
+function stampChanges(before, after, deleted, now) {
+  const old = new Map(before.map((place) => [place.id, place]));
+  const nextDeleted = { ...deleted };
+  const places = after.map((place) => {
+    const previous = old.get(place.id);
+    if (previous === place) return place;
+    // 端末の時計が遅れていても、必ず前の変更より新しくする
+    const updatedAt = Math.max(now, (previous?.updatedAt || 0) + 1, (deleted[place.id] || 0) + 1);
+    return { ...place, updatedAt };
+  });
+  for (const { id } of places) {
+    delete nextDeleted[id];
+    old.delete(id);
+  }
+  for (const [id, place] of old) nextDeleted[id] = Math.max(now, place.updatedAt + 1);
+  return { places, deleted: nextDeleted };
+}
+
+// クラウドの記録。場所そのものか、削除の記録 { id, deleted: true, updatedAt }。
+function cleanRecord(raw) {
+  if (raw.deleted !== true) return isId(raw.id) ? cleanPlace(raw) : null;
+  return isId(raw.id) ? { id: raw.id, deleted: true, updatedAt: Number(raw.updatedAt) || 0 } : null;
+}
+
+// 端末とクラウドを突き合わせる。同じ id は新しい方を残し、端末の方が新しければ upload に入れる。
+function mergeRecords(places, deleted, remote) {
+  const local = new Map(places.map((place) => [place.id, place]));
+  for (const [id, updatedAt] of Object.entries(deleted)) {
+    if (!(local.get(id)?.updatedAt > updatedAt)) local.set(id, { id, deleted: true, updatedAt });
+  }
+  const upload = [...local.values()].filter((record) => {
+    const other = remote.get(record.id);
+    return other ? record.updatedAt > other.updatedAt : !record.deleted;
+  });
+  for (const [id, record] of remote) {
+    if (!(local.get(id)?.updatedAt > record.updatedAt)) local.set(id, record);
+  }
+  const records = [...local.values()];
+  return {
+    places: records.filter((record) => !record.deleted),
+    deleted: Object.fromEntries(records.filter((record) => record.deleted).map(({ id, updatedAt }) => [id, updatedAt])),
+    upload,
+  };
 }
 
 // 同じidは読み込んだ側で置き換え、それ以外は追加する。
@@ -155,5 +218,8 @@ function mergePlaces(current, incoming) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { isMapsUrl, parseInput, mapsLink, directionsLink, embedLink, cleanPlace, mergePlaces, distance, formatDistance, sortByDistance };
+  module.exports = {
+    isMapsUrl, parseInput, mapsLink, directionsLink, embedLink, cleanPlace, mergePlaces, distance, formatDistance, sortByDistance,
+    stampChanges, cleanRecord, mergeRecords,
+  };
 }

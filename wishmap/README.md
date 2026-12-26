@@ -39,17 +39,30 @@ python3 -m http.server 8000 --directory wishmap
 
 このリポジトリは公開されているので、**キーをコードに書いてコミットしないでください**。
 
-## スマホで使う
+## スマホとPCの同期(任意)
+
+Firebase を使います。設定するまで、同期の項目は画面に出ません。
+
+1. [Firebase コンソール](https://console.firebase.google.com/)でプロジェクトを作る(料金プランは無料の Spark のまま。Google アナリティクスは不要)
+2. **Authentication** を開始し、ログイン方法で **Google** を有効にする
+3. Authentication の「設定」→「承認済みドメイン」に、公開先(例: `coolionaoki.github.io`)を追加する
+4. **Firestore Database** を本番環境モードで作り、「ルール」に [`firestore.rules`](firestore.rules) の中身を貼って公開する
+5. プロジェクトの設定で「ウェブアプリ」を追加し、表示された `firebaseConfig` を `firebase-config.js` に書く
+
+あとは、それぞれの端末の「設定」から同じ Google アカウントでログインします。同じ場所を両方で変更したときは、後から変更した方が残ります。
+
+
 
 GitHub Pages などHTTPSで公開し、ブラウザのメニューから「ホーム画面に追加」します。Androidでは、Googleマップの「共有」から直接このアプリに送れます。
 
 ## データ
 
-場所のデータもAPIキーも、使っているブラウザの中だけに保存されます。端末間の同期はありません。ブラウザのデータを消すと一緒に消えるので、「設定」からときどき書き出してください。
+場所のデータもAPIキーも、使っているブラウザの中に保存されます。同期にログインすると、場所のデータは Firebase にも保存されます(APIキーは同期しません)。同期していない場合、ブラウザのデータを消すと一緒に消えるので、「設定」からときどき書き出してください。
 
 ## コード
 
 - `places.js` データの保存、リンクの読み取り
 - `map.js` Googleマップ
+- `sync.js` スマホとPCの同期
 - `app.js` 画面の動き
 - テスト: `node --test wishmap/places.test.js`

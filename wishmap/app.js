@@ -4,6 +4,7 @@ const KEY_STORAGE = 'wishmap.googleMapsKey';
 const $ = (id) => document.getElementById(id);
 
 let places = loadPlaces();
+let deleted = loadDeleted();
 let status = 'want';
 let selectedId = null;
 let here = null; // 現在地。近い順のときだけ使い、保存はしない
@@ -96,13 +97,21 @@ function render() {
 }
 
 function commit(next) {
+  const stamped = stampChanges(places, next, deleted, Date.now());
+  if (!store(stamped.places, stamped.deleted)) return false;
+  Sync.reconcile();
+  return true;
+}
+
+function store(nextPlaces, nextDeleted) {
   try {
-    savePlaces(next);
+    savePlaces(nextPlaces, nextDeleted);
   } catch {
     toast('保存できませんでした。ブラウザの空き容量や設定を確認してください。');
     return false;
   }
-  places = next;
+  places = nextPlaces;
+  deleted = nextDeleted;
   render();
   return true;
 }
@@ -241,6 +250,7 @@ $('place-form').onsubmit = (event) => {
 
 $('delete-place').onclick = () => {
   const removed = places.find((place) => place.id === draft.id);
+  if (!removed) return $('place-dialog').close(); // ほかの端末で先に削除された
   if (!commit(places.filter((place) => place.id !== removed.id))) return;
   $('place-dialog').close();
   toast(`「${removed.name}」を削除しました`, () => commit(mergePlaces(places, [removed])));
@@ -369,11 +379,14 @@ $('import-file').onchange = async (event) => {
   try {
     const data = JSON.parse(await file.text());
     const incoming = data.map(cleanPlace).filter(Boolean);
-    const before = places;
+    const ids = new Set(incoming.map((place) => place.id));
+    const replaced = places.filter((place) => ids.has(place.id));
     if (!commit(mergePlaces(places, incoming))) return;
     $('settings-dialog').close();
     PlaceMap.showAll(visiblePlaces());
-    toast(`${incoming.length}件を読み込みました`, () => commit(before));
+    toast(`${incoming.length}件を読み込みました`, () => {
+      commit([...places.filter((place) => !ids.has(place.id)), ...replaced]);
+    });
   } catch {
     $('settings-dialog').close();
     toast('このファイルは読み込めませんでした。書き出したJSONファイルを選んでください。');
@@ -381,6 +394,31 @@ $('import-file').onchange = async (event) => {
     event.target.value = '';
   }
 };
+
+// ---- 同期 ----
+
+function showSyncStatus(message, user) {
+  $('sync-status').textContent = user ? `${message}(${user.email})` : message;
+  $('sign-in').hidden = Boolean(user) || !Sync.sdk;
+  $('sign-out').hidden = !user;
+}
+
+$('sign-in').onclick = async () => {
+  try {
+    await Sync.signIn();
+  } catch (error) {
+    const messages = {
+      'auth/popup-closed-by-user': '',
+      'auth/cancelled-popup-request': '',
+      'auth/popup-blocked': 'ログイン画面がブロックされました。ブラウザの設定でポップアップを許可してください。',
+      'auth/unauthorized-domain': 'このURLはFirebaseの「承認済みドメイン」に登録されていません。',
+      'auth/operation-not-allowed': 'FirebaseでGoogleログインが有効になっていません。',
+    };
+    const message = messages[error.code] ?? 'ログインできませんでした。通信を確認してもう一度お試しください。';
+    if (message) toast(message);
+  }
+};
+$('sign-out').onclick = () => Sync.signOut();
 
 // ---- 共通 ----
 
@@ -414,7 +452,9 @@ $('filter-text').oninput = render;
 window.addEventListener('storage', (event) => {
   if (event.key !== STORAGE_KEY) return;
   places = loadPlaces();
+  deleted = loadDeleted();
   render();
+  Sync.reconcile();
 });
 
 function start() {
@@ -440,6 +480,16 @@ function start() {
     });
   } else {
     PlaceMap.focus(null);
+  }
+
+  if (FIREBASE_CONFIG) {
+    $('sync').hidden = false;
+    Sync.start(FIREBASE_CONFIG, {
+      getLocal: () => ({ places, deleted }),
+      apply: store,
+      confirmMerge: () => confirm('前回とは別のアカウントです。この端末にある場所を、このアカウントにも追加しますか?'),
+      onStatus: showSyncStatus,
+    });
   }
 
   // Androidの共有メニューから開かれたとき(manifest の share_target)
