@@ -1,0 +1,35 @@
+# wishmap/ を https://coolionaoki.github.io/coolionaoki/wishmap/ に公開する。
+# リポジトリの Settings > Pages で Source を「GitHub Actions」にしておくこと。
+name: Deploy wishmap to Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ['wishmap/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}wishmap/
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test wishmap/places.test.js
+      - uses: actions/configure-pages@v5
+      - run: mkdir _site && cp -r wishmap _site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v5
